@@ -14,6 +14,7 @@ interface ShopCatalogClientProps {
   initialQuery?: string;
   initialSort?: string;
   initialBestseller?: boolean;
+  initialSize?: string;
 }
 
 const SIZES: BedSize[] = ["Single", "Double", "Queen", "King", "Super King"];
@@ -30,10 +31,15 @@ export function ShopCatalogClient({
   initialQuery = "",
   initialSort = "featured",
   initialBestseller = false,
+  initialSize,
 }: ShopCatalogClientProps) {
   const router = useRouter();
   const [collection, setCollection] = useState(initialCollection);
-  const [selectedSize, setSelectedSize] = useState<BedSize | "all">("all");
+  const [selectedSize, setSelectedSize] = useState<BedSize | "all">(
+    initialSize && SIZES.includes(initialSize as BedSize)
+      ? (initialSize as BedSize)
+      : "all"
+  );
   const [selectedStyle, setSelectedStyle] = useState<
     "all" | Exclude<SheetStyle, "Each">
   >("all");

@@ -32,6 +32,7 @@ import {
   TWILL_COTTON_SPEC,
 } from "@/lib/commerce";
 import { ProductCard } from "@/components/product/ProductCard";
+import { MattressSizeCalculator } from "@/components/size-guide/MattressSizeCalculator";
 import type { BedSize, Product, Review, SheetStyle } from "@/server/types";
 
 interface ProductDetailClientProps {
@@ -72,6 +73,9 @@ export function ProductDetailClient({
   );
   const [askWhatsappHighlight, setAskWhatsappHighlight] = useState(false);
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
+  const [sizeModalTab, setSizeModalTab] = useState<"calculator" | "chart">(
+    "calculator"
+  );
 
   // Reviews state
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
@@ -532,18 +536,33 @@ export function ProductDetailClient({
           {/* 2. Bed Size Selector (Single to Super King) */}
           {!product.isAccessory && (
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-ink">
                   2. Select Bed Size
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setSizeModalOpen(true)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-sage-dark hover:underline"
-                >
-                  <Ruler className="w-3.5 h-3.5" />
-                  Official Size &amp; Price Chart
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSizeModalTab("calculator");
+                      setSizeModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-sage-dark hover:underline"
+                  >
+                    <Ruler className="w-3.5 h-3.5" />
+                    Find My Size
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSizeModalTab("chart");
+                      setSizeModalOpen(true);
+                    }}
+                    className="text-xs font-medium text-muted hover:text-ink hover:underline"
+                  >
+                    Size Chart
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -1049,18 +1068,18 @@ export function ProductDetailClient({
         </section>
       )}
 
-      {/* Official Adaredi Size & Price Modal */}
+      {/* Official Adaredi Size Calculator & Price Modal */}
       {sizeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             onClick={() => setSizeModalOpen(false)}
-            className="fixed inset-0 bg-ink/55 backdrop-blur-xs"
+            className="fixed inset-0 bg-ink/55 backdrop-blur-sm"
           />
-          <div className="relative z-10 max-w-2xl w-full rounded-3xl bg-cream border border-sand p-6 sm:p-8 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="relative z-10 max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-3xl bg-cream border border-sand p-6 sm:p-8 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="text-xs uppercase tracking-widest text-sage-dark font-semibold">
-                  adaredi.com • Official Size &amp; Price List
+                  adaredi.com • Size Finder &amp; Official Price List
                 </span>
                 <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
                   {product.fabricTier === "fully-cotton"
@@ -1076,37 +1095,90 @@ export function ProductDetailClient({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-xs sm:text-sm font-serif italic text-sage-dark">
-              (Every set includes 1 Bedsheet &amp; 2 Pillow Cases)
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-sand text-muted">
-                    <th className="py-2.5 pr-3">Size</th>
-                    <th className="py-2.5 pr-3">Bed Size</th>
-                    <th className="py-2.5 pr-3">Sheet Size</th>
-                    <th className="py-2.5 pr-3">Flat Set</th>
-                    <th className="py-2.5">Fitted Set</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-sand/70 text-ink">
-                  {activeSpecRows.map((row) => (
-                    <tr key={row.size}>
-                      <td className="py-2.5 font-semibold">{row.size}</td>
-                      <td className="py-2.5">{row.bedSize}</td>
-                      <td className="py-2.5">{row.sheetSize}</td>
-                      <td className="py-2.5 font-semibold">
-                        {formatLKR(row.flatPrice)}
-                      </td>
-                      <td className="py-2.5 font-semibold text-sage-dark">
-                        {formatLKR(row.fittedPrice)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+
+            {/* Modal Tab Switcher */}
+            <div className="inline-flex p-1 rounded-full bg-oat border border-sand">
+              <button
+                type="button"
+                onClick={() => setSizeModalTab("calculator")}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                  sizeModalTab === "calculator"
+                    ? "bg-ink text-cream shadow-sm"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                Mattress Size Calculator
+              </button>
+              <button
+                type="button"
+                onClick={() => setSizeModalTab("chart")}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                  sizeModalTab === "chart"
+                    ? "bg-ink text-cream shadow-sm"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                Official Size &amp; Price Chart
+              </button>
             </div>
+
+            {sizeModalTab === "calculator" ? (
+              <MattressSizeCalculator
+                compact
+                productFabricTier={product.fabricTier}
+                onSelectSize={(size) => {
+                  const targetVariant = variantsForStyle.find(
+                    (v) => v.size === size
+                  );
+                  if (targetVariant && targetVariant.stock > 0) {
+                    setSelectedSize(size);
+                    setQuantity(1);
+                    setSizeModalOpen(false);
+                    showToast(`Selected recommended size: ${size}`);
+                  } else {
+                    showToast(
+                      `${size} is currently out of stock in ${selectedStyle}. Try another sheet style or check our full catalog.`
+                    );
+                  }
+                }}
+                selectButtonLabel={(size) => `Select ${size} Size`}
+              />
+            ) : (
+              <>
+                <p className="text-xs sm:text-sm font-serif italic text-sage-dark">
+                  (Every set includes 1 Bedsheet &amp; 2 Pillow Cases)
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-sand text-muted">
+                        <th className="py-2.5 pr-3">Size</th>
+                        <th className="py-2.5 pr-3">Bed Size</th>
+                        <th className="py-2.5 pr-3">Sheet Size</th>
+                        <th className="py-2.5 pr-3">Flat Set</th>
+                        <th className="py-2.5">Fitted Set</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-sand/70 text-ink">
+                      {activeSpecRows.map((row) => (
+                        <tr key={row.size}>
+                          <td className="py-2.5 font-semibold">{row.size}</td>
+                          <td className="py-2.5">{row.bedSize}</td>
+                          <td className="py-2.5">{row.sheetSize}</td>
+                          <td className="py-2.5 font-semibold">
+                            {formatLKR(row.flatPrice)}
+                          </td>
+                          <td className="py-2.5 font-semibold text-sage-dark">
+                            {formatLKR(row.fittedPrice)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+
             <div className="pt-2 border-t border-sand flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-ink">
                 Extra Pillow Case: {formatLKR(extraPillowMeta.price)} (Each •
@@ -1117,7 +1189,7 @@ export function ProductDetailClient({
                 onClick={() => setSizeModalOpen(false)}
                 className="font-semibold text-sage-dark hover:underline"
               >
-                View Both Official Charts →
+                Full Size Guide &amp; Calculator →
               </Link>
             </div>
           </div>

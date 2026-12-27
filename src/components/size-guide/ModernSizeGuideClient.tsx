@@ -17,6 +17,7 @@ import {
   MAX_EXTRA_PILLOWCASES_PER_DESIGN,
   TWILL_COTTON_SPEC,
 } from "@/lib/commerce";
+import { MattressSizeCalculator } from "@/components/size-guide/MattressSizeCalculator";
 
 const BED_VISUAL_SCALE: Record<string, { widthPct: number; ftWidth: number }> = {
   Single: { widthPct: 46, ftWidth: 3 },
@@ -85,8 +86,21 @@ export function ModernSizeGuideClient() {
         </div>
       </div>
 
+      {/* Mattress Dimension Size Calculator */}
+      <MattressSizeCalculator
+        onSelectSize={(size) => {
+          setSelectedSize(size);
+          const el = document.getElementById("size-visualizer");
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+        selectButtonLabel={(size) => `Preview ${size} in Visualizer`}
+      />
+
       {/* Interactive Bed Size Visualizer & Instant Price Calculator Bento */}
-      <section className="rounded-[32px] bg-zinc-50 border border-zinc-200/80 p-6 sm:p-10 space-y-8">
+      <section
+        id="size-visualizer"
+        className="rounded-[32px] bg-zinc-50 border border-zinc-200/80 p-6 sm:p-10 space-y-8"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">

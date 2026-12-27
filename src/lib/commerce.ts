@@ -414,3 +414,223 @@ export function getRegularUnitPrice(item: {
     (slug.startsWith("twill-") && slug !== EXTRA_PILLOWCASE_SLUG);
   return isTwillSet ? item.unitPrice + 100 : item.unitPrice;
 }
+
+export type DimensionUnit = "in" | "cm" | "ft";
+
+export interface MattressRecommendation {
+  valid: boolean;
+  error?: string;
+  lengthIn: number;
+  widthIn: number;
+  heightIn: number;
+  swappedLengthWidth: boolean;
+  recommendedSize: Exclude<BedSize, "Standard">;
+  sheetWidthIn: number;
+  sideDropIn: number;
+  tuckPerSideIn: number;
+  sizedUpForHeight: boolean;
+  baseWidthSize: Exclude<BedSize, "Standard">;
+  twillFitsLength: boolean;
+  fullyCottonFitsLength: boolean;
+  exceedsMaxWidth: boolean;
+  recommendedStyle: "Both" | "Flat Set";
+  styleNote: string;
+  fabricNote: string;
+  fullyCottonSpec: OfficialSizePricingRow;
+  twillCottonSpec: OfficialSizePricingRow;
+  whatsappCustomUrl: string;
+}
+
+const SHEET_WIDTH_TABLE: Array<{
+  size: Exclude<BedSize, "Standard">;
+  maxMattressWidthIn: number;
+  sheetWidthIn: number;
+}> = [
+  { size: "Single", maxMattressWidthIn: 39, sheetWidthIn: 60 },
+  { size: "Double", maxMattressWidthIn: 52, sheetWidthIn: 72 },
+  { size: "Queen", maxMattressWidthIn: 64, sheetWidthIn: 90 },
+  { size: "King", maxMattressWidthIn: 76, sheetWidthIn: 100 },
+  { size: "Super King", maxMattressWidthIn: 88, sheetWidthIn: 110 },
+];
+
+export function convertToInches(value: number, unit: DimensionUnit): number {
+  if (unit === "cm") return value / 2.54;
+  if (unit === "ft") return value * 12;
+  return value;
+}
+
+export function convertFromInches(inches: number, unit: DimensionUnit): number {
+  if (unit === "cm") return Math.round(inches * 2.54 * 10) / 10;
+  if (unit === "ft") return Math.round((inches / 12) * 100) / 100;
+  return Math.round(inches * 10) / 10;
+}
+
+export function recommendBedSizeFromMattress(params: {
+  length: number;
+  width: number;
+  height: number;
+  unit: DimensionUnit;
+}): MattressRecommendation | null {
+  const { length, width, height, unit } = params;
+  if (
+    !Number.isFinite(length) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    length <= 0 ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null;
+  }
+
+  let lengthIn = convertToInches(length, unit);
+  let widthIn = convertToInches(width, unit);
+  const heightIn = convertToInches(height, unit);
+  let swappedLengthWidth = false;
+
+  // Note: Sri Lankan Super King is 72" long x 84" wide, so only auto-swap
+  // when entered length is shorter than a bed (< 66") and width looks like bed length (>= 68").
+  if (lengthIn < 66 && widthIn >= 68) {
+    const tmp = lengthIn;
+    lengthIn = widthIn;
+    widthIn = tmp;
+    swappedLengthWidth = true;
+  }
+
+  const dummyFc = FULLY_COTTON_SPEC[2];
+  const dummyTc = TWILL_COTTON_SPEC[2];
+
+  if (lengthIn < 36 || lengthIn > 120 || widthIn < 24 || widthIn > 120) {
+    return {
+      valid: false,
+      error:
+        "Please enter realistic mattress length and width (e.g. 72 to 84 inches long, 36 to 84 inches wide).",
+      lengthIn,
+      widthIn,
+      heightIn,
+      swappedLengthWidth,
+      recommendedSize: "Queen",
+      sheetWidthIn: 90,
+      sideDropIn: 15,
+      tuckPerSideIn: 7,
+      sizedUpForHeight: false,
+      baseWidthSize: "Queen",
+      twillFitsLength: true,
+      fullyCottonFitsLength: true,
+      exceedsMaxWidth: false,
+      recommendedStyle: "Both",
+      styleNote: "",
+      fabricNote: "",
+      fullyCottonSpec: dummyFc,
+      twillCottonSpec: dummyTc,
+      whatsappCustomUrl: `https://wa.me/${ADAREDI_WHATSAPP_NUMBER}`,
+    };
+  }
+
+  if (heightIn < 1 || heightIn > 28) {
+    return {
+      valid: false,
+      error:
+        "Please enter a realistic mattress height / thickness (between 1 and 28 inches).",
+      lengthIn,
+      widthIn,
+      heightIn,
+      swappedLengthWidth,
+      recommendedSize: "Queen",
+      sheetWidthIn: 90,
+      sideDropIn: 15,
+      tuckPerSideIn: 7,
+      sizedUpForHeight: false,
+      baseWidthSize: "Queen",
+      twillFitsLength: true,
+      fullyCottonFitsLength: true,
+      exceedsMaxWidth: false,
+      recommendedStyle: "Both",
+      styleNote: "",
+      fabricNote: "",
+      fullyCottonSpec: dummyFc,
+      twillCottonSpec: dummyTc,
+      whatsappCustomUrl: `https://wa.me/${ADAREDI_WHATSAPP_NUMBER}`,
+    };
+  }
+
+  // 1. Minimum size index required by mattress top width alone
+  let baseIdx = SHEET_WIDTH_TABLE.findIndex(
+    (r) => widthIn <= r.maxMattressWidthIn
+  );
+  if (baseIdx === -1) baseIdx = SHEET_WIDTH_TABLE.length - 1;
+
+  // 2. Minimum size index required by full width wrap: width + 2*height + 4" (2" tuck per side)
+  const requiredWidthWrapIn = widthIn + 2 * heightIn + 4;
+  let wrapIdx = SHEET_WIDTH_TABLE.findIndex(
+    (r) => r.sheetWidthIn >= requiredWidthWrapIn
+  );
+  const exceedsMaxWidth = wrapIdx === -1 || widthIn > 88;
+  if (wrapIdx === -1) wrapIdx = SHEET_WIDTH_TABLE.length - 1;
+
+  const chosenIdx = Math.max(baseIdx, wrapIdx);
+  const chosen = SHEET_WIDTH_TABLE[chosenIdx];
+  const baseWidthSize = SHEET_WIDTH_TABLE[baseIdx].size;
+  const sizedUpForHeight = chosenIdx > baseIdx;
+
+  const sideDropIn = Math.round(((chosen.sheetWidthIn - widthIn) / 2) * 10) / 10;
+  const tuckPerSideIn = Math.round((sideDropIn - heightIn) * 10) / 10;
+
+  // 3. Length wrap check (top length + head & foot height drops)
+  const requiredLengthWrapIn = lengthIn + 2 * heightIn;
+  const twillFitsLength = requiredLengthWrapIn <= 90;
+  const fullyCottonFitsLength = requiredLengthWrapIn <= 100;
+
+  let fabricNote =
+    'Fits both 100% Fully Cotton (100" length) and Twill Cotton (90" length) sets.';
+  if (!twillFitsLength && fullyCottonFitsLength) {
+    fabricNote =
+      'We recommend our 100% Fully Cotton Collection (100" extra-length sheet) for full head-to-foot coverage on your mattress length and height.';
+  } else if (!fullyCottonFitsLength) {
+    fabricNote =
+      'Your mattress length plus height exceeds standard 100" sheet length. 100% Fully Cotton (100" length) offers the best coverage, or message us on WhatsApp for custom sizing.';
+  }
+
+  let recommendedStyle: "Both" | "Flat Set" = "Both";
+  let styleNote =
+    "Both Fitted Set (360° elastic corners) and Flat Set fit your mattress comfortably.";
+  if (heightIn > 10.5 || sizedUpForHeight) {
+    recommendedStyle = "Flat Set";
+    styleNote = `Flat Set is recommended for your ${Math.round(heightIn * 10) / 10}" thick mattress so all four sides drape and tuck cleanly.`;
+  } else if (lengthIn < 69 || lengthIn > 78) {
+    recommendedStyle = "Flat Set";
+    styleNote =
+      "Flat Set is recommended for non-standard mattress lengths so you can adjust head and foot tuck freely.";
+  }
+
+  const fullyCottonSpec =
+    FULLY_COTTON_SPEC.find((r) => r.size === chosen.size) || FULLY_COTTON_SPEC[2];
+  const twillCottonSpec =
+    TWILL_COTTON_SPEC.find((r) => r.size === chosen.size) || TWILL_COTTON_SPEC[2];
+
+  const customMsg = `Hi Adaredi, my mattress dimensions are Length ${Math.round(lengthIn * 10) / 10}", Width ${Math.round(widthIn * 10) / 10}", Height ${Math.round(heightIn * 10) / 10}". Could you advise on the best bedsheet fit or custom size availability?`;
+  const whatsappCustomUrl = `https://wa.me/${ADAREDI_WHATSAPP_NUMBER}?text=${encodeURIComponent(customMsg)}`;
+
+  return {
+    valid: true,
+    lengthIn: Math.round(lengthIn * 10) / 10,
+    widthIn: Math.round(widthIn * 10) / 10,
+    heightIn: Math.round(heightIn * 10) / 10,
+    swappedLengthWidth,
+    recommendedSize: chosen.size,
+    sheetWidthIn: chosen.sheetWidthIn,
+    sideDropIn,
+    tuckPerSideIn,
+    sizedUpForHeight,
+    baseWidthSize,
+    twillFitsLength,
+    fullyCottonFitsLength,
+    exceedsMaxWidth,
+    recommendedStyle,
+    styleNote,
+    fabricNote,
+    fullyCottonSpec,
+    twillCottonSpec,
+    whatsappCustomUrl,
+  };
+}

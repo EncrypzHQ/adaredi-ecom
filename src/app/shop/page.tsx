@@ -21,6 +21,7 @@ export default async function ShopPage({
     q?: string;
     sort?: string;
     bestseller?: string;
+    size?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -62,6 +63,7 @@ export default async function ShopPage({
         initialQuery={params.q || ""}
         initialSort={params.sort || "featured"}
         initialBestseller={params.bestseller === "true"}
+        initialSize={params.size}
       />
     </div>
   );
