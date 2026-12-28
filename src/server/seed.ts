@@ -8,7 +8,6 @@ import {
   FULLY_COTTON_SPEC,
   TWILL_COTTON_SPEC,
 } from "@/lib/commerce";
-import { hashPassword } from "@/server/crypto";
 import type {
   Collection,
   FabricTier,
@@ -1066,150 +1065,15 @@ export function createSeedData(): StoreData {
     },
   ];
 
-  const isTestEnv = Boolean(process.env.ADAREDI_DB_PATH);
-  const adminPw = isTestEnv ? hashPassword("Admin@123") : null;
-  const custPw = isTestEnv ? hashPassword("Customer@123") : null;
-
   return {
     collections,
     products,
     reviews,
     promoCodes: [],
-    users:
-      isTestEnv && adminPw && custPw
-        ? [
-            {
-              id: "usr-admin",
-              name: "Adaredi Store Admin",
-              email: "admin@adaredi.com",
-              phone: "+94 77 123 4567",
-              role: "admin",
-              passwordHash: adminPw.hash,
-              passwordSalt: adminPw.salt,
-              createdAt: "2026-10-01T08:00:00.000Z",
-            },
-            {
-              id: "usr-customer",
-              name: "Nethmi Perera",
-              email: "customer@adaredi.com",
-              phone: "+94 77 890 1234",
-              role: "customer",
-              passwordHash: custPw.hash,
-              passwordSalt: custPw.salt,
-              createdAt: "2026-10-15T10:00:00.000Z",
-            },
-          ]
-        : [],
-    orders: [
-      {
-        id: "ord-1001",
-        orderNumber: "ADR-20261206-1001",
-        ...(isTestEnv ? { userId: "usr-customer" } : {}),
-        items: [
-          {
-            productId: "prod-real-1",
-            productSlug: "sage-peony-blossom-cotton-bedding-set",
-            productName: "Sage Peony Blossom Fully Cotton Bedding Set",
-            image: "/images/real/sage-peony-blossom.jpg",
-            variantId: "spb-queen-fitted",
-            size: "Queen",
-            sheetStyle: "Fitted Set",
-            sku: "ADR-SPB-QN-FT",
-            unitPrice: 2800,
-            quantity: 1,
-            lineTotal: 2800,
-          },
-          {
-            productId: "prod-tc-1016",
-            productSlug: "twill-1016-chambray-slate-blue-peony-bedsheet-set",
-            productName: "Chambray Slate-Blue Peony Blossom Twill Bedsheet Set (#1016)",
-            image: "/images/products/twill-studio/twill-1016.jpg",
-            variantId: "tc1016-super-king-fitted",
-            size: "Super King",
-            sheetStyle: "Fitted Set",
-            sku: "ADR-TC1016-SK-FT",
-            unitPrice: 2350,
-            quantity: 1,
-            lineTotal: 2350,
-          },
-          {
-            productId: "prod-13",
-            productSlug: EXTRA_PILLOWCASE_SLUG,
-            productName: "Extra Matching Pillow Case (Each)",
-            image: `/images/products/${EXTRA_PILLOWCASE_SLUG}-1.svg`,
-            variantId: EXTRA_PILLOWCASE_VARIANT_ID,
-            size: "Standard",
-            sheetStyle: "Each",
-            sku: "ADR-EPC-EA",
-            unitPrice: 220,
-            quantity: 2,
-            lineTotal: 440,
-          },
-        ],
-        shippingAddress: {
-          fullName: "Nethmi Perera",
-          email: "customer@adaredi.com",
-          phone: "0778901234",
-          addressLine1: "42/B Havelock Gardens",
-          city: "Colombo 05",
-          district: "Colombo",
-          postalCode: "00500",
-        },
-        paymentMethod: "cod",
-        subtotal: 5590,
-        discountAmount: 0,
-        shippingFee: 0,
-        total: 5590,
-        status: "delivered",
-        trackingNote: "Delivered by Colombo Express Courier, signed at reception.",
-        createdAt: "2026-12-06T10:15:00.000Z",
-        updatedAt: "2026-12-07T15:40:00.000Z",
-      },
-      {
-        id: "ord-1002",
-        orderNumber: "ADR-20261208-1002",
-        items: [
-          {
-            productId: "prod-tc-1100",
-            productSlug: "twill-1100-merry-christmas-santa-bedsheet-set",
-            productName: "Merry Christmas Santa & Snowflakes Twill Bedsheet Set (#1100)",
-            image: "/images/products/twill-studio/twill-1100.jpg",
-            variantId: "tc1100-double-fitted",
-            size: "Double",
-            sheetStyle: "Fitted Set",
-            sku: "ADR-TC1100-DB-FT",
-            unitPrice: 1900,
-            quantity: 1,
-            lineTotal: 1900,
-          },
-        ],
-        shippingAddress: {
-          fullName: "Tharindu Silva",
-          email: "tharindu@example.lk",
-          phone: "0714455667",
-          addressLine1: "18 Lighthouse Street, Fort",
-          city: "Galle",
-          district: "Galle",
-          postalCode: "80000",
-        },
-        paymentMethod: "koko",
-        subtotal: 1900,
-        discountAmount: 0,
-        shippingFee: 500,
-        total: 2400,
-        status: "shipped",
-        trackingNote: "Dispatched via Southern Express, arriving tomorrow morning.",
-        createdAt: "2026-12-08T13:20:00.000Z",
-        updatedAt: "2026-12-08T18:05:00.000Z",
-      },
-    ],
+    users: [],
+    orders: [],
     inquiries: [],
-    subscribers: [
-      {
-        email: "customer@adaredi.com",
-        subscribedAt: "2026-10-15T10:00:00.000Z",
-      },
-    ],
+    subscribers: [],
     settings: {
       enabledPaymentMethods: [...ALL_CHECKOUT_PAYMENT_METHODS],
       paymentMethodOrder: [...ALL_CHECKOUT_PAYMENT_METHODS],

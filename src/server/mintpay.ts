@@ -124,7 +124,7 @@ export async function createMintpayPurchase(params: {
     total_price: Number(order.total.toFixed(2)),
     channel: "ONL",
     checkout_option: "WEB",
-    customer_email: addr.email || "customer@adaredi.com",
+    customer_email: addr.email || "info@adaredi.com",
     customer_telephone: addr.phone || "0771234567",
     ip: safeIp,
     x_forwarded_for: safeIp,

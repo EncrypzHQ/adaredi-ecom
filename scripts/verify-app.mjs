@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 
 const PORT = 3189;
@@ -106,8 +107,8 @@ async function main() {
     );
     const homeHtml = await (await fetch(`${BASE}/`)).text();
     assert.ok(
-      !homeHtml.includes("Admin Portal") && !homeHtml.includes("admin@adaredi.com"),
-      "Homepage must not expose Admin Portal links or admin credentials"
+      !homeHtml.includes("Admin Portal") && !homeHtml.includes("Demo Credentials"),
+      "Homepage must not expose Admin Portal links or demo credentials"
     );
     console.log("✓ Verified /admin is hidden (404) for public visitors");
 
@@ -540,13 +541,37 @@ async function main() {
     assert.equal(newsRes.status, 200);
     console.log("✓ Verified reviews, contact form, and newsletter APIs");
 
-    // 6. Admin Login + Protected Dashboard + Order Status Update + Product CRUD
+    // 6. Ephemeral Admin Account + Protected Dashboard + Order Status Update + Product CRUD
+    const ephemeralAdminEmail = `verify-${crypto.randomBytes(4).toString("hex")}@example.lk`;
+    const ephemeralAdminPassword = `Vf!${crypto.randomBytes(12).toString("hex")}`;
+
+    const regAdminRes = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Ephemeral Verification Admin",
+        email: ephemeralAdminEmail,
+        password: ephemeralAdminPassword,
+      }),
+    });
+    assert.equal(regAdminRes.status, 201, "Expected ephemeral test account registration to succeed");
+
+    // Promote ephemeral user to admin in the isolated temporary test JSON store
+    const tmpStore = JSON.parse(await fs.readFile(TMP_DB, "utf8"));
+    assert.equal(
+      tmpStore.users.length,
+      1,
+      "Fresh seed store must not contain any pre-seeded demo user accounts"
+    );
+    tmpStore.users[0].role = "admin";
+    await fs.writeFile(TMP_DB, JSON.stringify(tmpStore, null, 2), "utf8");
+
     const loginRes = await fetch(`${BASE}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: "admin@adaredi.com",
-        password: "Admin@123",
+        email: ephemeralAdminEmail,
+        password: ephemeralAdminPassword,
       }),
     });
     assert.equal(loginRes.status, 200);
