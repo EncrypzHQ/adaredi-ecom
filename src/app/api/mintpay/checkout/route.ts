@@ -3,12 +3,17 @@ import { z } from "zod";
 import { mutateStore, readStore } from "@/server/db";
 import { createMintpayPurchase } from "@/server/mintpay";
 import { syncStockForStatusTransition } from "@/server/order-stock";
+import {
+  enforceRateLimit,
+  getClientIp,
+  resolveSafeAppOrigin,
+} from "@/server/security";
 
 export const runtime = "nodejs";
 
 const CheckoutInitSchema = z.object({
-  orderNumber: z.string().min(4),
-  email: z.string().email(),
+  orderNumber: z.string().min(4).max(100),
+  email: z.string().email().max(254),
 });
 
 async function markOrderFailedAndRestoreStock(
@@ -26,6 +31,13 @@ async function markOrderFailedAndRestoreStock(
 }
 
 export async function POST(req: NextRequest) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "mintpay-checkout",
+    limit: 25,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   let targetOrderNumber: string | null = null;
 
   try {
@@ -48,14 +60,8 @@ export async function POST(req: NextRequest) {
 
     targetOrderNumber = order.orderNumber;
 
-    const appOrigin =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.headers.get("origin") ||
-      "http://localhost:3000";
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      "127.0.0.1";
+    const appOrigin = resolveSafeAppOrigin(req);
+    const clientIp = getClientIp(req);
 
     const session = await createMintpayPurchase({
       order,

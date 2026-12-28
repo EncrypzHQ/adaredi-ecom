@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/server/auth";
 import { mutateStore } from "@/server/db";
+import { enforceSameOrigin } from "@/server/security";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,9 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
@@ -49,9 +53,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });

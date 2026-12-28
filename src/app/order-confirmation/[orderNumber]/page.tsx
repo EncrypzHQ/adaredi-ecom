@@ -151,7 +151,19 @@ export default async function OrderConfirmationPage({
     if (cfg.hasOAuthCredentials) {
       try {
         const res = await retrievePayHerePaymentByOrder(order.orderNumber);
-        if (res.paid) {
+        const paidCurrency = String(res.payment?.currency || "LKR")
+          .trim()
+          .toUpperCase();
+        const paidAmount =
+          res.payment?.amount !== undefined
+            ? Number(res.payment.amount)
+            : order.total;
+        const amountMatches =
+          paidCurrency === "LKR" &&
+          Number.isFinite(paidAmount) &&
+          Math.abs(paidAmount - order.total) <= 0.05;
+
+        if (res.paid && amountMatches) {
           const confirmed = await mutateStore((s) => {
             const target = s.orders.find((o) => o.id === order!.id);
             if (!target || target.status !== "pending") return null;

@@ -1,7 +1,7 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  ALL_CHECKOUT_PAYMENT_METHODS,
   calculateShippingFee,
   EXTRA_PILLOWCASE_FULLY_COTTON_VARIANT_ID,
   EXTRA_PILLOWCASE_SLUG,
@@ -14,31 +14,44 @@ import { getCurrentUser } from "@/server/auth";
 import { mutateStore, readStore } from "@/server/db";
 import { sendOrderPlacedEmails } from "@/server/email";
 import { evaluatePromoCode } from "@/server/promo";
+import { enforceRateLimit } from "@/server/security";
 import type { Order, OrderItem } from "@/server/types";
 
 export const runtime = "nodejs";
+
+const ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+function generateSecureOrderSuffix(length = 6): string {
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += ORDER_CODE_ALPHABET[bytes[i] % ORDER_CODE_ALPHABET.length];
+  }
+  return out;
+}
 
 const OrderCreateSchema = z.object({
   items: z
     .array(
       z.object({
-        productId: z.string().min(1),
-        variantId: z.string().min(1),
+        productId: z.string().min(1).max(120),
+        variantId: z.string().min(1).max(160),
         quantity: z.number().int().min(1).max(50),
         designProductId: z.string().optional(),
       })
     )
-    .min(1, "Your cart is empty."),
+    .min(1, "Your cart is empty.")
+    .max(50, "A single order cannot contain more than 50 line items."),
   shippingAddress: z.object({
-    fullName: z.string().min(2, "Full name is required."),
-    email: z.string().email("Please enter a valid email address."),
-    phone: z.string().min(7, "Please enter a valid Sri Lankan phone number."),
-    addressLine1: z.string().min(4, "Street address is required."),
-    addressLine2: z.string().optional(),
-    city: z.string().min(2, "City / town is required."),
-    district: z.string().min(2, "District is required."),
-    postalCode: z.string().optional(),
-    notes: z.string().optional(),
+    fullName: z.string().min(2, "Full name is required.").max(120),
+    email: z.string().email("Please enter a valid email address.").max(254),
+    phone: z.string().min(7, "Please enter a valid Sri Lankan phone number.").max(30),
+    addressLine1: z.string().min(4, "Street address is required.").max(250),
+    addressLine2: z.string().max(250).optional(),
+    city: z.string().min(2, "City / town is required.").max(100),
+    district: z.string().min(2, "District is required.").max(80),
+    postalCode: z.string().max(24).optional(),
+    notes: z.string().max(800).optional(),
   }),
   paymentMethod: z.enum([
     "cod",
@@ -47,10 +60,9 @@ const OrderCreateSchema = z.object({
     "mintpay",
     "koko",
     "bank_transfer",
-    "card",
   ]),
-  paymentReference: z.string().optional(),
-  promoCode: z.string().optional(),
+  paymentReference: z.string().max(200).optional(),
+  promoCode: z.string().max(60).optional(),
 });
 
 class OrderValidationError extends Error {}
@@ -79,6 +91,13 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "orders-create",
+    limit: 25,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   const user = await getCurrentUser();
 
   try {
@@ -89,13 +108,7 @@ export async function POST(req: NextRequest) {
       const enabledMethods = normalizeEnabledPaymentMethods(
         store.settings?.enabledPaymentMethods
       );
-      const isCheckoutControlled = (
-        ALL_CHECKOUT_PAYMENT_METHODS as readonly string[]
-      ).includes(parsed.paymentMethod);
-      if (
-        isCheckoutControlled &&
-        !(enabledMethods as readonly string[]).includes(parsed.paymentMethod)
-      ) {
+      if (!(enabledMethods as readonly string[]).includes(parsed.paymentMethod)) {
         throw new OrderValidationError(
           "The selected payment method is currently unavailable. Please choose another payment option."
         );
@@ -224,14 +237,13 @@ export async function POST(req: NextRequest) {
 
       const now = new Date();
       const ymd = now.toISOString().slice(0, 10).replace(/-/g, "");
-      const seq = 1001 + store.orders.length;
-      let orderNumber = `ADR-${ymd}-${seq}`;
+      let orderNumber = `ADR-${ymd}-${generateSecureOrderSuffix(6)}`;
       while (store.orders.some((o) => o.orderNumber === orderNumber)) {
-        orderNumber = `ADR-${ymd}-${seq + Math.floor(Math.random() * 900 + 100)}`;
+        orderNumber = `ADR-${ymd}-${generateSecureOrderSuffix(6)}`;
       }
 
       const order: Order = {
-        id: `ord-${Date.now()}`,
+        id: `ord-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
         orderNumber,
         userId: user?.id,
         items: resolvedItems,
@@ -246,10 +258,7 @@ export async function POST(req: NextRequest) {
         discountAmount,
         shippingFee: shipping.fee,
         total,
-        status:
-          parsed.paymentMethod === "card" || parsed.paymentMethod === "koko"
-            ? "confirmed"
-            : "pending",
+        status: "pending",
         trackingNote:
           parsed.paymentMethod === "cod"
             ? "Order received. Preparing for Cash on Delivery dispatch."
@@ -261,9 +270,7 @@ export async function POST(req: NextRequest) {
                   ? "Awaiting bank transfer verification by our Kadawatha team."
                   : parsed.paymentMethod === "mintpay"
                     ? "Order created. Awaiting Mintpay payment approval."
-                    : parsed.paymentMethod === "koko"
-                      ? "Koko Pay 1st installment authorized. Queued for packing."
-                      : "Payment authorized. Queued for packing.",
+                    : "Order created. Awaiting Koko Pay installment verification.",
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
       };

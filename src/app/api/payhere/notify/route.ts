@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { mutateStore } from "@/server/db";
 import { sendPaymentConfirmedEmail } from "@/server/email";
 import { syncStockForStatusTransition } from "@/server/order-stock";
-import { verifyPayHereNotifySignature } from "@/server/payhere";
+import { getPayHereConfig, verifyPayHereNotifySignature } from "@/server/payhere";
 
 export const runtime = "nodejs";
+
+class PaymentIntegrityError extends Error {}
 
 /**
  * Official PayHere IPN (Instant Payment Notification) webhook endpoint.
  * Receives application/x-www-form-urlencoded callbacks from PayHere servers,
- * verifies the MD5 signature using PAYHERE_MERCHANT_SECRET from .env.local,
+ * verifies the MD5 signature, merchant_id, currency, and exact order total,
  * and updates the order status atomically.
  */
 export async function POST(req: NextRequest) {
@@ -47,11 +49,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const expectedMerchantId = getPayHereConfig()._secrets.merchantId;
+    if (expectedMerchantId && merchant_id.trim() !== expectedMerchantId) {
+      return NextResponse.json(
+        { error: "Merchant ID mismatch." },
+        { status: 403 }
+      );
+    }
+
     const result = await mutateStore((store) => {
       const order = store.orders.find(
         (o) => o.orderNumber.toUpperCase() === order_id.trim().toUpperCase()
       );
       if (!order) return null;
+
+      if (status_code === "2") {
+        const paidAmount = Number(payhere_amount);
+        const paidCurrency = payhere_currency.trim().toUpperCase();
+        if (
+          paidCurrency !== "LKR" ||
+          !Number.isFinite(paidAmount) ||
+          Math.abs(paidAmount - order.total) > 0.05
+        ) {
+          throw new PaymentIntegrityError(
+            "PayHere payment amount or currency does not match order total."
+          );
+        }
+      }
 
       const prevStatus = order.status;
       order.paymentReference = payment_id || order.paymentReference;
@@ -108,7 +132,10 @@ export async function POST(req: NextRequest) {
       orderNumber: result.order.orderNumber,
       status: result.order.status,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof PaymentIntegrityError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     return NextResponse.json(
       { error: "Failed to process PayHere notification." },
       { status: 500 }

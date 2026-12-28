@@ -57,6 +57,15 @@ export async function POST(req: NextRequest) {
           return null; // idempotent
         }
 
+        const expectedCents = Math.round(order.total * 100);
+        const paidCents =
+          typeof (payment as { amountCents?: unknown }).amountCents === "number"
+            ? Number((payment as { amountCents: number }).amountCents)
+            : expectedCents;
+        if (Math.abs(paidCents - expectedCents) > 5) {
+          return null;
+        }
+
         try {
           syncStockForStatusTransition(store, order, order.status, "confirmed");
         } catch {

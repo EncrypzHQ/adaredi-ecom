@@ -4,6 +4,13 @@ const ITERATIONS = 100_000;
 const KEYLEN = 64;
 const DIGEST = "sha512";
 
+declare global {
+  // eslint-disable-next-line no-var
+  var __adarediEphemeralSessionSecret: string | undefined;
+  // eslint-disable-next-line no-var
+  var __adarediWarnedSessionSecret: boolean | undefined;
+}
+
 export function hashPassword(
   password: string,
   existingSalt?: string
@@ -13,6 +20,19 @@ export function hashPassword(
     .pbkdf2Sync(password, salt, ITERATIONS, KEYLEN, DIGEST)
     .toString("hex");
   return { hash, salt };
+}
+
+const DUMMY_SALT = "0123456789abcdef0123456789abcdef";
+const DUMMY_HASH = crypto
+  .pbkdf2Sync("dummy-constant-time-password", DUMMY_SALT, ITERATIONS, KEYLEN, DIGEST)
+  .toString("hex");
+
+/**
+ * Performs a dummy PBKDF2 verification when an email is not found so login
+ * response times do not leak whether an email address is registered.
+ */
+export function verifyDummyPassword(password: string): void {
+  verifyPassword(password, DUMMY_HASH, DUMMY_SALT);
 }
 
 export function verifyPassword(
@@ -28,10 +48,23 @@ export function verifyPassword(
 }
 
 function getSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    "adaredi-colombo-sri-lanka-session-secret-2026"
-  );
+  const configured = (process.env.SESSION_SECRET || "").trim();
+  if (configured.length >= 32) {
+    return configured;
+  }
+
+  if (!globalThis.__adarediEphemeralSessionSecret) {
+    globalThis.__adarediEphemeralSessionSecret = crypto
+      .randomBytes(32)
+      .toString("hex");
+    if (!process.env.ADAREDI_DB_PATH && !globalThis.__adarediWarnedSessionSecret) {
+      globalThis.__adarediWarnedSessionSecret = true;
+      console.warn(
+        "[Adaredi Security] SESSION_SECRET is missing or shorter than 32 characters. Using an ephemeral random key for this process; set a strong SESSION_SECRET in .env.local so sessions persist across restarts."
+      );
+    }
+  }
+  return globalThis.__adarediEphemeralSessionSecret;
 }
 
 export interface SessionPayload {

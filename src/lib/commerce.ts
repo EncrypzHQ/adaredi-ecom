@@ -316,6 +316,7 @@ export function requiresPaymentVerification(method: PaymentMethod): boolean {
     method === "payhere" ||
     method === "payments_lk" ||
     method === "mintpay" ||
+    method === "koko" ||
     method === "bank_transfer"
   );
 }

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 import { readStore } from "@/server/db";
 import { signSessionToken, verifySessionToken } from "@/server/crypto";
 import type { PublicUser, User } from "@/server/types";
@@ -18,7 +18,36 @@ export function toPublicUser(user: User): PublicUser {
   };
 }
 
-export function attachSessionCookie(res: NextResponse, user: User): void {
+function shouldUseSecureCookie(req?: NextRequest): boolean {
+  if (req) {
+    const forwardedProto = req.headers
+      .get("x-forwarded-proto")
+      ?.split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (forwardedProto === "https") return true;
+    if (forwardedProto === "http") return false;
+    if (req.nextUrl.protocol === "https:") return true;
+    const host = (req.headers.get("host") || req.nextUrl.hostname || "").toLowerCase();
+    if (host.startsWith("localhost") || host.startsWith("127.0.0.1")) {
+      return false;
+    }
+  }
+  if (process.env.ADAREDI_DB_PATH) {
+    return false;
+  }
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim().toLowerCase();
+  if (appUrl.startsWith("https://") && process.env.NODE_ENV === "production") {
+    return true;
+  }
+  return process.env.NODE_ENV === "production" && process.env.HTTPS === "true";
+}
+
+export function attachSessionCookie(
+  res: NextResponse,
+  user: User,
+  req?: NextRequest
+): void {
   const token = signSessionToken({
     userId: user.id,
     role: user.role,
@@ -29,16 +58,17 @@ export function attachSessionCookie(res: NextResponse, user: User): void {
     sameSite: "lax",
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
-    secure: process.env.NODE_ENV === "production" && process.env.HTTPS === "true",
+    secure: shouldUseSecureCookie(req),
   });
 }
 
-export function clearSessionCookie(res: NextResponse): void {
+export function clearSessionCookie(res: NextResponse, req?: NextRequest): void {
   res.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
     maxAge: 0,
+    secure: shouldUseSecureCookie(req),
   });
 }
 

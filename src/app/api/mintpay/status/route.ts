@@ -3,10 +3,18 @@ import { mutateStore, readStore } from "@/server/db";
 import { sendPaymentConfirmedEmail } from "@/server/email";
 import { checkMintpayPurchaseStatus, getMintpayConfig } from "@/server/mintpay";
 import { syncStockForStatusTransition } from "@/server/order-stock";
+import { enforceRateLimit } from "@/server/security";
 
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "mintpay-status",
+    limit: 30,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   const { searchParams } = new URL(req.url);
   const orderNumber = searchParams.get("orderNumber")?.trim() || "";
   const email = searchParams.get("email")?.trim().toLowerCase() || "";

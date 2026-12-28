@@ -5,15 +5,23 @@ import {
   buildPayHereCheckoutSession,
   getPayHereConfig,
 } from "@/server/payhere";
+import { enforceRateLimit, resolveSafeAppOrigin } from "@/server/security";
 
 export const runtime = "nodejs";
 
 const CheckoutInitSchema = z.object({
-  orderNumber: z.string().min(4),
-  email: z.string().email(),
+  orderNumber: z.string().min(4).max(100),
+  email: z.string().email().max(254),
 });
 
 export async function POST(req: NextRequest) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "payhere-checkout",
+    limit: 25,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   try {
     const body = await req.json();
     const parsed = CheckoutInitSchema.parse(body);
@@ -33,10 +41,7 @@ export async function POST(req: NextRequest) {
     }
 
     const cfg = getPayHereConfig();
-    const appOrigin =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.headers.get("origin") ||
-      "http://localhost:3000";
+    const appOrigin = resolveSafeAppOrigin(req);
 
     const session = buildPayHereCheckoutSession(order, appOrigin);
 

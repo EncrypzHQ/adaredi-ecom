@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/server/auth";
 import { mutateStore } from "@/server/db";
+import { enforceSameOrigin } from "@/server/security";
 
 export const runtime = "nodejs";
 
 export async function DELETE(req: NextRequest) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });

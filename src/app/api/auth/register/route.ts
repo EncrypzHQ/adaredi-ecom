@@ -1,25 +1,37 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { attachSessionCookie, toPublicUser } from "@/server/auth";
 import { hashPassword } from "@/server/crypto";
 import { mutateStore } from "@/server/db";
+import { enforceRateLimit, enforceSameOrigin } from "@/server/security";
 import type { User } from "@/server/types";
 
 export const runtime = "nodejs";
 
 const RegisterSchema = z.object({
   name: z.string().min(2, "Please enter your full name.").max(80),
-  email: z.string().email("Please enter a valid email address."),
+  email: z.string().email("Please enter a valid email address.").max(254),
   phone: z.string().max(30).optional(),
   password: z
     .string()
-    .min(6, "Password must be at least 6 characters long.")
-    .max(100),
+    .min(8, "Password must be at least 8 characters long.")
+    .max(128),
 });
 
 class DuplicateEmailError extends Error {}
 
 export async function POST(req: NextRequest) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "auth-register",
+    limit: 8,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   try {
     const body = await req.json();
     const parsed = RegisterSchema.parse(body);
@@ -36,7 +48,7 @@ export async function POST(req: NextRequest) {
 
       const { hash, salt } = hashPassword(parsed.password);
       const user: User = {
-        id: `usr-${Date.now()}`,
+        id: `usr-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
         name: parsed.name.trim(),
         email: normalizedEmail,
         phone: parsed.phone?.trim() || undefined,
@@ -54,7 +66,7 @@ export async function POST(req: NextRequest) {
       { user: toPublicUser(newUser) },
       { status: 201 }
     );
-    attachSessionCookie(res, newUser);
+    attachSessionCookie(res, newUser, req);
     return res;
   } catch (err) {
     if (err instanceof z.ZodError) {

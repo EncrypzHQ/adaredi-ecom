@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/server/auth";
 import { mutateStore, readStore } from "@/server/db";
+import { enforceSameOrigin } from "@/server/security";
 import type { PromoCode } from "@/server/types";
 
 export const runtime = "nodejs";
@@ -19,8 +20,8 @@ const CreatePromoSchema = z
       ),
     description: z.string().trim().min(2, "Please add a short description.").max(250),
     discountType: z.enum(["percentage", "fixed", "freeship"]),
-    value: z.number().int().min(0),
-    minSubtotal: z.number().int().min(0).default(0),
+    value: z.number().int().min(0).max(100_000),
+    minSubtotal: z.number().int().min(0).max(1_000_000).default(0),
     active: z.boolean().default(true),
   })
   .refine(
@@ -47,6 +48,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });

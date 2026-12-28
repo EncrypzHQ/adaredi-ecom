@@ -34,6 +34,8 @@ export async function GET(
         "Content-Length": String(fileBuffer.byteLength),
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `inline; filename="${filename}"`,
+        "Content-Security-Policy": "default-src 'none'; sandbox",
       },
     });
   } catch {

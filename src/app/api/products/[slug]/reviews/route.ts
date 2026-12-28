@@ -1,6 +1,10 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { isOrderInactive } from "@/lib/commerce";
+import { getCurrentUser } from "@/server/auth";
 import { mutateStore } from "@/server/db";
+import { enforceRateLimit } from "@/server/security";
 import type { Review } from "@/server/types";
 
 export const runtime = "nodejs";
@@ -17,7 +21,15 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "reviews-create",
+    limit: 10,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   const { slug } = await context.params;
+  const user = await getCurrentUser();
 
   try {
     const body = await req.json();
@@ -27,8 +39,23 @@ export async function POST(
       const product = store.products.find((p) => p.slug === slug);
       if (!product) return null;
 
+      const hasVerifiedPurchase = Boolean(
+        user &&
+          store.orders.some(
+            (o) =>
+              !isOrderInactive(o.status) &&
+              (o.userId === user.id ||
+                o.shippingAddress.email.toLowerCase() ===
+                  user.email.toLowerCase()) &&
+              o.items.some(
+                (i) =>
+                  i.productId === product.id || i.productSlug === product.slug
+              )
+          )
+      );
+
       const review: Review = {
-        id: `rev-${Date.now()}`,
+        id: `rev-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
         productId: product.id,
         productSlug: product.slug,
         authorName: parsed.authorName.trim(),
@@ -36,7 +63,7 @@ export async function POST(
         rating: parsed.rating,
         title: parsed.title.trim(),
         comment: parsed.comment.trim(),
-        verifiedPurchase: true,
+        verifiedPurchase: hasVerifiedPurchase,
         createdAt: new Date().toISOString(),
       };
 

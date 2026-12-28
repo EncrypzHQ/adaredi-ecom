@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { mutateStore } from "@/server/db";
+import { enforceRateLimit } from "@/server/security";
 
 export const runtime = "nodejs";
 
 const NewsletterSchema = z.object({
-  email: z.string().email("Please enter a valid email address."),
+  email: z.string().email("Please enter a valid email address.").max(254),
 });
 
 export async function POST(req: NextRequest) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "newsletter-subscribe",
+    limit: 10,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   try {
     const body = await req.json();
     const { email } = NewsletterSchema.parse(body);

@@ -11,7 +11,6 @@ export async function GET() {
     database: getDatabaseMode(),
     products: store.products.length,
     collections: store.collections.length,
-    orders: store.orders.length,
     timestamp: new Date().toISOString(),
   });
 }

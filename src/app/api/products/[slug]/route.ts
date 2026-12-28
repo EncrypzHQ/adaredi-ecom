@@ -2,31 +2,43 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/server/auth";
 import { mutateStore, readStore } from "@/server/db";
+import { enforceSameOrigin, isSafeImageUrl } from "@/server/security";
 
 export const runtime = "nodejs";
 
+const SafeImageSchema = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(isSafeImageUrl, {
+    message: "Image URLs must be safe site-relative paths (/...) or https:// URLs.",
+  });
+
 const UpdateProductSchema = z.object({
-  name: z.string().min(3).optional(),
-  subtitle: z.string().min(3).optional(),
-  description: z.string().min(10).optional(),
-  collectionSlug: z.string().min(2).optional(),
+  name: z.string().min(3).max(300).optional(),
+  subtitle: z.string().min(3).max(500).optional(),
+  description: z.string().min(10).max(5000).optional(),
+  collectionSlug: z.string().min(2).max(150).optional(),
   fabricTier: z.enum(["fully-cotton", "twill-cotton"]).optional(),
-  fabric: z.string().min(2).optional(),
+  fabric: z.string().min(2).max(120).optional(),
   threadCount: z.number().int().min(100).max(1200).optional(),
-  weave: z.string().min(2).optional(),
-  colorName: z.string().min(2).optional(),
-  colorHex: z.string().min(3).optional(),
-  images: z.array(z.string().min(1)).min(1).optional(),
-  whatsIncluded: z.array(z.string()).optional(),
-  careInstructions: z.array(z.string()).optional(),
+  weave: z.string().min(2).max(120).optional(),
+  colorName: z.string().min(2).max(150).optional(),
+  colorHex: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{3,8}$/, "Color must be a valid hex code.")
+    .optional(),
+  images: z.array(SafeImageSchema).min(1).max(20).optional(),
+  whatsIncluded: z.array(z.string().max(200)).max(20).optional(),
+  careInstructions: z.array(z.string().max(250)).max(20).optional(),
   featured: z.boolean().optional(),
   bestseller: z.boolean().optional(),
-  badges: z.array(z.string()).optional(),
-  setAllStock: z.number().int().min(0).optional(),
+  badges: z.array(z.string().max(60)).max(10).optional(),
+  setAllStock: z.number().int().min(0).max(100_000).optional(),
   variants: z
     .array(
       z.object({
-        id: z.string().min(1),
+        id: z.string().min(1).max(150),
         size: z.enum([
           "Single",
           "Double",
@@ -39,16 +51,17 @@ const UpdateProductSchema = z.object({
           .enum(["Flat Set", "Fitted Set", "Each"])
           .optional()
           .default("Flat Set"),
-        bedSize: z.string().optional(),
-        sheetSize: z.string().optional(),
-        sku: z.string().min(2),
-        dimensions: z.string().min(3),
-        price: z.number().positive(),
-        compareAtPrice: z.number().positive().nullable().optional(),
-        stock: z.number().int().min(0),
+        bedSize: z.string().max(100).optional(),
+        sheetSize: z.string().max(100).optional(),
+        sku: z.string().min(2).max(120),
+        dimensions: z.string().min(3).max(300),
+        price: z.number().positive().max(1_000_000),
+        compareAtPrice: z.number().positive().max(1_000_000).nullable().optional(),
+        stock: z.number().int().min(0).max(100_000),
       })
     )
     .min(1)
+    .max(30)
     .optional(),
 });
 
@@ -96,6 +109,9 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
@@ -188,9 +204,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });

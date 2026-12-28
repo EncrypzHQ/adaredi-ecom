@@ -1,54 +1,68 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/server/auth";
 import { mutateStore, readStore } from "@/server/db";
 import { getMinPrice, getTotalStock } from "@/lib/commerce";
+import { enforceSameOrigin, isSafeImageUrl } from "@/server/security";
 import type { BedSize, Product } from "@/server/types";
 
 export const runtime = "nodejs";
 
+const SafeImageSchema = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(isSafeImageUrl, {
+    message: "Image URLs must be safe site-relative paths (/...) or https:// URLs.",
+  });
+
+const HexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{3,8}$/, "Color must be a valid hex code (e.g. #5F7161).");
+
 const VariantInputSchema = z.object({
-  id: z.string().optional(),
+  id: z.string().max(150).optional(),
   size: z.enum(["Single", "Double", "Queen", "King", "Super King", "Standard"]),
   sheetStyle: z
     .enum(["Flat Set", "Fitted Set", "Each"])
     .optional()
     .default("Flat Set"),
-  bedSize: z.string().optional(),
-  sheetSize: z.string().optional(),
-  sku: z.string().min(2),
-  dimensions: z.string().min(3),
-  price: z.number().positive(),
-  compareAtPrice: z.number().positive().optional(),
-  stock: z.number().int().min(0),
+  bedSize: z.string().max(100).optional(),
+  sheetSize: z.string().max(100).optional(),
+  sku: z.string().min(2).max(120),
+  dimensions: z.string().min(3).max(300),
+  price: z.number().positive().max(1_000_000),
+  compareAtPrice: z.number().positive().max(1_000_000).optional(),
+  stock: z.number().int().min(0).max(100_000),
 });
 
 const CreateProductSchema = z.object({
-  name: z.string().min(3),
-  slug: z.string().min(3).optional(),
-  subtitle: z.string().min(3),
-  description: z.string().min(10),
-  collectionSlug: z.string().min(2),
+  name: z.string().min(3).max(300),
+  slug: z.string().min(3).max(200).optional(),
+  subtitle: z.string().min(3).max(500),
+  description: z.string().min(10).max(5000),
+  collectionSlug: z.string().min(2).max(150),
   fabricTier: z
     .enum(["fully-cotton", "twill-cotton"])
     .optional()
     .default("twill-cotton"),
-  fabric: z.string().min(2),
+  fabric: z.string().min(2).max(120),
   threadCount: z.number().int().min(100).max(1200).default(300),
-  weave: z.string().min(2).default("Twill Cotton"),
-  colorName: z.string().min(2),
-  colorHex: z.string().default("#5F7161"),
-  images: z.array(z.string()).optional(),
-  variants: z.array(VariantInputSchema).min(1),
-  whatsIncluded: z.array(z.string()).default([
+  weave: z.string().min(2).max(120).default("Twill Cotton"),
+  colorName: z.string().min(2).max(150),
+  colorHex: HexColorSchema.default("#5F7161"),
+  images: z.array(SafeImageSchema).max(20).optional(),
+  variants: z.array(VariantInputSchema).min(1).max(30),
+  whatsIncluded: z.array(z.string().max(200)).max(20).default([
     "1 Bedsheet",
     "2 Matching Pillowcases",
   ]),
-  careInstructions: z.array(z.string()).default([
+  careInstructions: z.array(z.string().max(250)).max(20).default([
     "Machine wash cold on gentle cycle",
     "Line dry in shade",
   ]),
-  badges: z.array(z.string()).default(["New Arrival"]),
+  badges: z.array(z.string().max(60)).max(10).default(["New Arrival"]),
   featured: z.boolean().default(false),
   bestseller: z.boolean().default(false),
 });
@@ -157,6 +171,9 @@ export async function GET(req: NextRequest) {
 class ProductValidationError extends Error {}
 
 export async function POST(req: NextRequest) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
@@ -218,7 +235,7 @@ export async function POST(req: NextRequest) {
       });
 
       const newProduct: Product = {
-        id: `prod-${Date.now()}`,
+        id: `prod-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
         slug: finalSlug,
         name: parsed.name.trim(),
         subtitle: parsed.subtitle.trim(),

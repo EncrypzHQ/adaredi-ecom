@@ -8,6 +8,7 @@ import {
   StockAdjustmentError,
   syncStockForStatusTransition,
 } from "@/server/order-stock";
+import { enforceRateLimit, enforceSameOrigin } from "@/server/security";
 
 export const runtime = "nodejs";
 
@@ -39,6 +40,13 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ orderNumber: string }> }
 ) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "order-lookup",
+    limit: 30,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   const { orderNumber } = await context.params;
   const { searchParams } = new URL(req.url);
   const emailParam = searchParams.get("email")?.trim().toLowerCase();
@@ -83,6 +91,9 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ orderNumber: string }> }
 ) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });

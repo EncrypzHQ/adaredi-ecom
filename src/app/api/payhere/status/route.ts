@@ -6,6 +6,7 @@ import {
   getPayHereConfig,
   retrievePayHerePaymentByOrder,
 } from "@/server/payhere";
+import { enforceRateLimit } from "@/server/security";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,13 @@ export const runtime = "nodejs";
  * OAuth 2.0 Retrieval API (PAYHERE_APP_ID & PAYHERE_APP_SECRET from .env.local).
  */
 export async function GET(req: NextRequest) {
+  const rateLimited = enforceRateLimit(req, {
+    bucket: "payhere-status",
+    limit: 30,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (rateLimited) return rateLimited;
+
   const { searchParams } = new URL(req.url);
   const orderNumber = searchParams.get("orderNumber")?.trim() || "";
   const email = searchParams.get("email")?.trim().toLowerCase() || "";
@@ -63,8 +71,19 @@ export async function GET(req: NextRequest) {
         rawStatus === "-3");
 
     let latestStatus = order.status;
+    const paidCurrency = String(result.payment?.currency || "LKR").trim().toUpperCase();
+    const paidAmount =
+      result.payment?.amount !== undefined ? Number(result.payment.amount) : order.total;
+    const amountMatches =
+      paidCurrency === "LKR" &&
+      Number.isFinite(paidAmount) &&
+      Math.abs(paidAmount - order.total) <= 0.05;
 
-    if (result.paid && (order.status === "pending" || order.status === "failed")) {
+    if (
+      result.paid &&
+      amountMatches &&
+      (order.status === "pending" || order.status === "failed")
+    ) {
       const confirmedOrder = await mutateStore((s) => {
         const target = s.orders.find((o) => o.orderNumber === order.orderNumber);
         if (!target || (target.status !== "pending" && target.status !== "failed")) {
@@ -106,7 +125,7 @@ export async function GET(req: NextRequest) {
       configured: true,
       env: cfg.env,
       found: result.found,
-      paid: result.paid,
+      paid: result.paid && amountMatches,
       orderStatus: latestStatus,
       paymentId: result.payment?.payment_id ? String(result.payment.payment_id) : undefined,
     });

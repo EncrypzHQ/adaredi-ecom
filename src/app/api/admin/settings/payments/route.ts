@@ -6,6 +6,7 @@ import {
 } from "@/lib/commerce";
 import { getCurrentUser } from "@/server/auth";
 import { mutateStore, readStore } from "@/server/db";
+import { enforceSameOrigin } from "@/server/security";
 
 export const runtime = "nodejs";
 
@@ -56,6 +57,9 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
