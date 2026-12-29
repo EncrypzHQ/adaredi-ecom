@@ -158,3 +158,59 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ orderNumber: string }> }
+) {
+  const csrfBlocked = enforceSameOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
+  const user = await getCurrentUser();
+  if (!user || user.role !== "admin") {
+    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  }
+
+  const { orderNumber } = await context.params;
+  const targetNum = orderNumber.trim().toUpperCase();
+
+  try {
+    const result = await mutateStore((store) => {
+      const idx = store.orders.findIndex(
+        (o) => o.orderNumber.toUpperCase() === targetNum
+      );
+      if (idx === -1) return null;
+
+      const order = store.orders[idx];
+      const shouldRestoreStock =
+        order.status === "pending" ||
+        order.status === "confirmed" ||
+        order.status === "packed";
+
+      if (shouldRestoreStock) {
+        syncStockForStatusTransition(store, order, order.status, "cancelled");
+      }
+
+      store.orders.splice(idx, 1);
+      return {
+        orderNumber: order.orderNumber,
+        stockRestored: shouldRestoreStock,
+      };
+    });
+
+    if (!result) {
+      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      deleted: true,
+      orderNumber: result.orderNumber,
+      stockRestored: result.stockRestored,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to delete order." },
+      { status: 500 }
+    );
+  }
+}

@@ -670,6 +670,54 @@ async function main() {
       "Reopening a cancelled order must re-deduct variant stock"
     );
 
+    // Verify Admin Order DELETE (rejects unauthenticated 403, deletes order & restores stock for unshipped active order)
+    const unauthDelOrderRes = await fetch(
+      `${BASE}/api/orders/${order.orderNumber}`,
+      { method: "DELETE" }
+    );
+    assert.equal(
+      unauthDelOrderRes.status,
+      403,
+      "Unauthenticated order deletion must return 403"
+    );
+
+    const delOrderRes = await fetch(
+      `${BASE}/api/orders/${order.orderNumber}`,
+      {
+        method: "DELETE",
+        headers: { Cookie: cookieHeader },
+      }
+    );
+    assert.equal(delOrderRes.status, 200, "Admin order deletion must return 200");
+    const delOrderJson = await delOrderRes.json();
+    assert.equal(delOrderJson.deleted, true);
+    assert.equal(
+      delOrderJson.stockRestored,
+      true,
+      "Deleting an unshipped active order must restore reserved stock"
+    );
+
+    const afterDeleteProd = await (
+      await fetch(`${BASE}/api/products/ginkgo-leaf-pattern-striped-bedsheet-set`)
+    ).json();
+    const afterDeleteQueen = afterDeleteProd.product.variants.find(
+      (v) => v.size === "Queen" && v.sheetStyle === "Fitted Set"
+    );
+    assert.equal(
+      afterDeleteQueen.stock,
+      stockBeforeCancel + 2,
+      "Deleting a confirmed unshipped order must restore variant stock"
+    );
+
+    const lookupDeletedOrder = await fetch(
+      `${BASE}/api/orders/${order.orderNumber}?email=verify@adaredi.com`
+    );
+    assert.equal(
+      lookupDeletedOrder.status,
+      404,
+      "Deleted order must no longer be retrievable"
+    );
+
     // Verify inquiry status PATCH & DELETE
     const firstInquiry = dashData.inquiries[0];
     assert.ok(firstInquiry, "Expected contact inquiry in dashboard");

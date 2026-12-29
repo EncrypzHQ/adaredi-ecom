@@ -113,6 +113,28 @@ export function AdminDashboardClient() {
     return false;
   }
 
+  async function handleDeleteOrder(orderNumber: string): Promise<boolean> {
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      const body = (await res.json().catch(() => ({}))) as {
+        stockRestored?: boolean;
+      };
+      showToast(
+        `Deleted order ${orderNumber}${
+          body.stockRestored ? " (reserved stock restored)" : ""
+        }`,
+        "info"
+      );
+      await loadDashboard(true);
+      return true;
+    }
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    showToast(err.error || "Failed to delete order.", "error");
+    return false;
+  }
+
   async function handleCreateProduct(
     payload: Record<string, unknown>
   ): Promise<boolean> {
@@ -596,7 +618,11 @@ export function AdminDashboardClient() {
       )}
 
       {tab === "orders" && (
-        <OrdersTab orders={data.orders} onUpdateOrder={handleUpdateOrder} />
+        <OrdersTab
+          orders={data.orders}
+          onUpdateOrder={handleUpdateOrder}
+          onDeleteOrder={handleDeleteOrder}
+        />
       )}
 
       {tab === "products" && (

@@ -727,6 +727,7 @@ async function writeRelationalStore(
   }
 
   // 5. Orders & order items
+  const orderIds = data.orders.map((o) => o.id);
   for (const o of data.orders) {
     const a = o.shippingAddress;
     await conn.query(
@@ -797,6 +798,15 @@ async function writeRelationalStore(
         ]
       );
     }
+  }
+  if (orderIds.length > 0) {
+    const marks = orderIds.map(() => "?").join(", ");
+    await conn.query(
+      `DELETE FROM adaredi_orders WHERE id NOT IN (${marks})`,
+      orderIds
+    );
+  } else {
+    await conn.query("DELETE FROM adaredi_orders");
   }
 
   // 6. Reviews

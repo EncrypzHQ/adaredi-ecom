@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,6 +15,7 @@ import {
   Save,
   Search,
   Tag,
+  Trash2,
   Truck,
 } from "lucide-react";
 import {
@@ -36,6 +38,7 @@ interface OrdersTabProps {
       paymentReference?: string;
     }
   ) => Promise<boolean>;
+  onDeleteOrder: (orderNumber: string) => Promise<boolean>;
 }
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -164,11 +167,17 @@ function openPackingSlip(ord: Order) {
   win.document.close();
 }
 
-export function OrdersTab({ orders, onUpdateOrder }: OrdersTabProps) {
+export function OrdersTab({
+  orders,
+  onUpdateOrder,
+  onDeleteOrder,
+}: OrdersTabProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderStatus | "all">("all");
   const [paymentFilter, setPaymentFilter] = useState<PaymentMethod | "all">("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<string | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<string | null>(null);
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
   const [paymentRefDrafts, setPaymentRefDrafts] = useState<Record<string, string>>({});
   const [savingOrder, setSavingOrder] = useState<string | null>(null);
@@ -270,6 +279,21 @@ export function OrdersTab({ orders, onUpdateOrder }: OrdersTabProps) {
       await onUpdateOrder(ord.orderNumber, { trackingNote, paymentReference });
     } finally {
       setSavingOrder(null);
+    }
+  }
+
+  async function handleConfirmDelete(ord: Order) {
+    setDeletingOrder(ord.orderNumber);
+    try {
+      const ok = await onDeleteOrder(ord.orderNumber);
+      if (ok) {
+        setConfirmDeleteOrder(null);
+        if (expandedId === ord.id) {
+          setExpandedId(null);
+        }
+      }
+    } finally {
+      setDeletingOrder(null);
     }
   }
 
@@ -443,6 +467,27 @@ export function OrdersTab({ orders, onUpdateOrder }: OrdersTabProps) {
 
                     <button
                       type="button"
+                      disabled={isBusy || deletingOrder === ord.orderNumber}
+                      onClick={() =>
+                        setConfirmDeleteOrder(
+                          confirmDeleteOrder === ord.orderNumber
+                            ? null
+                            : ord.orderNumber
+                        )
+                      }
+                      className={`p-2 rounded-xl border transition disabled:opacity-50 ${
+                        confirmDeleteOrder === ord.orderNumber
+                          ? "border-red-300 bg-red-50 text-red-700"
+                          : "border-sand text-muted hover:text-red-700 hover:border-red-300 hover:bg-red-50/60"
+                      }`}
+                      title="Delete Order"
+                      aria-label={`Delete order ${ord.orderNumber}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() =>
                         setExpandedId(isExpanded ? null : ord.id)
                       }
@@ -460,6 +505,48 @@ export function OrdersTab({ orders, onUpdateOrder }: OrdersTabProps) {
                     </button>
                   </div>
                 </div>
+
+                {confirmDeleteOrder === ord.orderNumber && (
+                  <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-start gap-2.5 text-red-900">
+                      <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold">
+                          Permanently delete order {ord.orderNumber}?
+                        </p>
+                        <p className="text-red-700 mt-0.5">
+                          This action cannot be undone.
+                          {ord.status === "pending" ||
+                          ord.status === "confirmed" ||
+                          ord.status === "packed"
+                            ? " Reserved variant stock for this unshipped order will be restored automatically."
+                            : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        disabled={deletingOrder === ord.orderNumber}
+                        onClick={() => setConfirmDeleteOrder(null)}
+                        className="rounded-xl border border-red-200 bg-white px-3.5 py-1.5 font-semibold text-ink hover:bg-oat transition disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingOrder === ord.orderNumber}
+                        onClick={() => void handleConfirmDelete(ord)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3.5 py-1.5 font-semibold hover:bg-red-700 transition disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {deletingOrder === ord.orderNumber
+                          ? "Deleting..."
+                          : "Yes, Delete Order"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Summary Row */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-muted">
