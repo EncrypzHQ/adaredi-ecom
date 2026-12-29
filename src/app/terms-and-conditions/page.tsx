@@ -6,7 +6,7 @@ import { FileText } from "lucide-react";
 export const metadata: Metadata = {
   title: "Terms & Conditions | adaredi.com",
   description:
-    "Terms and conditions for shopping at adaredi.com, including Sri Lanka delivery rates, official bedding sizes, payments, and 7-day easy exchanges.",
+    "Terms and conditions for shopping at adaredi.com, including Sri Lanka delivery rates, official bedding sizes, payments, returns, refunds, and exchanges.",
 };
 
 export default function TermsAndConditionsPage() {
@@ -22,8 +22,7 @@ export default function TermsAndConditionsPage() {
             Terms &amp; Conditions
           </h1>
           <p className="text-sm text-zinc-500">
-            Last updated: December 22, 2026 • Applicable to{" "}
-            <strong className="text-zinc-800">adaredi.com</strong>
+            Applicable to <strong className="text-zinc-800">adaredi.com</strong>
           </p>
         </div>
       </section>
@@ -125,19 +124,43 @@ export default function TermsAndConditionsPage() {
 
         <section className="space-y-3">
           <h2 className="text-xl font-bold text-zinc-950">
-            5. Exchanges, Returns &amp; Cancellations
+            5. Returns, Refunds, Exchanges &amp; Cancellations
           </h2>
-          <p>
-            We offer a <strong>7-day easy size or design exchange</strong>{" "}
-            across Sri Lanka provided the bedding is unused, unwashed, and in
-            its original packaging. For defective or incorrect items received, we
-            will arrange a replacement at no additional cost. Please contact our
-            support team within 48 hours of delivery with photos of the item.
-          </p>
-          <p>
-            Orders may be cancelled prior to courier dispatch by calling or
-            sending a WhatsApp message to <strong>078 95 45 620</strong>.
-          </p>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>
+              <strong>7-Day Exchange &amp; Return Eligibility:</strong> Requests
+              for size/design exchanges or eligible returns must be reported to
+              our support team within <strong>7 days of delivery</strong> (within{" "}
+              <strong>48 hours</strong> with clear photos for defective or
+              incorrect items). All returned bedding must be unused, unwashed,
+              and in its original packaging.
+            </li>
+            <li>
+              <strong>No Refunds Before Package Receipt:</strong>{" "}
+              <strong>
+                We do not issue any monetary refunds until the returned package
+                has been physically received and inspected
+              </strong>{" "}
+              at our Kadawatha dispatch facility and confirmed to meet our
+              return condition requirements.
+            </li>
+            <li>
+              <strong>Customer-Side Courier or Postal Returns:</strong>{" "}
+              <strong>
+                adaredi.com is not responsible for packages returned through
+                customer-arranged courier services or postal mail
+              </strong>
+              , including any parcels that are lost, delayed, misrouted, or
+              damaged in transit before reaching us. Customers returning items
+              via their own courier or Sri Lanka Post do so entirely at their
+              own risk and expense.
+            </li>
+            <li>
+              <strong>Order Cancellations:</strong> Orders may be cancelled
+              prior to courier dispatch by contacting us on WhatsApp at{" "}
+              <strong>078 95 45 620</strong>.
+            </li>
+          </ul>
         </section>
 
         <section className="space-y-3">
