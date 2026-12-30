@@ -258,14 +258,14 @@ export function Footer() {
               </Link>
             </div>
             <p className="w-full pt-2 text-zinc-500">
-              Designed and Developed by{" "}
+              Designed &amp; Developed by{" "}
               <a
                 href="https://encrypz.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-zinc-300 hover:text-white font-semibold underline underline-offset-2 transition"
               >
-                Encrypz
+                Encrypz HQ
               </a>
             </p>
           </div>
